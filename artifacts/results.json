@@ -1,0 +1,269 @@
+{
+  "project": "CRDPD",
+  "dataset": {
+    "source": "Home Credit Default Risk (Kaggle): application_train, bureau, previous_application, installments_payments",
+    "applicants": 307511,
+    "default_rate_pct": 8.073,
+    "train_rows": 196806,
+    "calibration_rows": 49202,
+    "test_rows": 61503,
+    "origination_features": 30,
+    "behavioural_features": 48
+  },
+  "primary_kpis": {
+    "best_model": "LightGBM + Isotonic (behavioural)",
+    "best_gini": 0.5583,
+    "best_ks": 0.4161,
+    "behavioural_scorecard_gini": 0.5183,
+    "scorecard_psi_train_test": 0.00016,
+    "stage2_share_pct": 4.73,
+    "stage2_default_lift_vs_stage1": 2.29,
+    "defaults_flagged_stage2_or_3_pct": 10.67,
+    "ecl_12m_only_m": 1237.8,
+    "ecl_staged_m": 1392.2,
+    "ecl_staging_uplift_pct": 12.47,
+    "irb_capital_m": 2006.4,
+    "irb_rwa_m": 25079.5
+  },
+  "discrimination": [
+    {
+      "model_name": "WoE Scorecard (origination)",
+      "roc_auc": 0.7484,
+      "gini": 0.4969,
+      "ks_statistic": 0.3712,
+      "brier_score": 0.0685,
+      "expected_calibration_error": 0.00255,
+      "mean_pd": 0.08042
+    },
+    {
+      "model_name": "WoE Scorecard (behavioural)",
+      "roc_auc": 0.7592,
+      "gini": 0.5183,
+      "ks_statistic": 0.3897,
+      "brier_score": 0.06786,
+      "expected_calibration_error": 0.00202,
+      "mean_pd": 0.08045
+    },
+    {
+      "model_name": "LightGBM + Isotonic (behavioural)",
+      "roc_auc": 0.7792,
+      "gini": 0.5583,
+      "ks_statistic": 0.4161,
+      "brier_score": 0.06635,
+      "expected_calibration_error": 0.00324,
+      "mean_pd": 0.07997
+    }
+  ],
+  "ifrs9_stages": [
+    {
+      "stage": "Stage 1",
+      "n_loans": 58393,
+      "share_pct": 94.94,
+      "observed_default_rate_pct": 7.6,
+      "mean_pd_12m_pct": 7.51,
+      "exposure_m": 34611.9,
+      "ecl_m": 1088.0,
+      "coverage_pct": 3.14
+    },
+    {
+      "stage": "Stage 2",
+      "n_loans": 2907,
+      "share_pct": 4.73,
+      "observed_default_rate_pct": 17.41,
+      "mean_pd_12m_pct": 17.5,
+      "exposure_m": 2039.0,
+      "ecl_m": 252.9,
+      "coverage_pct": 12.4
+    },
+    {
+      "stage": "Stage 3",
+      "n_loans": 203,
+      "share_pct": 0.33,
+      "observed_default_rate_pct": 11.82,
+      "mean_pd_12m_pct": 11.71,
+      "exposure_m": 114.1,
+      "ecl_m": 51.3,
+      "coverage_pct": 45.0
+    }
+  ],
+  "information_values_top15": [
+    {
+      "feature": "ext_source_mean",
+      "information_value": 0.6137
+    },
+    {
+      "feature": "ext_source_3",
+      "information_value": 0.3351
+    },
+    {
+      "feature": "ext_source_2",
+      "information_value": 0.3003
+    },
+    {
+      "feature": "ext_source_1",
+      "information_value": 0.1542
+    },
+    {
+      "feature": "employed_years",
+      "information_value": 0.1131
+    },
+    {
+      "feature": "term_months",
+      "information_value": 0.0923
+    },
+    {
+      "feature": "age_years",
+      "information_value": 0.0897
+    },
+    {
+      "feature": "bureau_days_since_last",
+      "information_value": 0.0852
+    },
+    {
+      "feature": "occupation_type",
+      "information_value": 0.0834
+    },
+    {
+      "feature": "prev_granted_ratio_mean",
+      "information_value": 0.0699
+    },
+    {
+      "feature": "prev_refused_rate",
+      "information_value": 0.0682
+    },
+    {
+      "feature": "credit_to_goods",
+      "information_value": 0.0677
+    },
+    {
+      "feature": "bureau_active_count",
+      "information_value": 0.0642
+    },
+    {
+      "feature": "inst_late_rate",
+      "information_value": 0.06
+    },
+    {
+      "feature": "name_income_type",
+      "information_value": 0.0577
+    }
+  ],
+  "score_bands": [
+    {
+      "band": "462-530",
+      "n_loans": 6151,
+      "default_rate": 0.2691
+    },
+    {
+      "band": "530-544",
+      "n_loans": 6150,
+      "default_rate": 0.1538
+    },
+    {
+      "band": "544-554",
+      "n_loans": 6150,
+      "default_rate": 0.1046
+    },
+    {
+      "band": "554-562",
+      "n_loans": 6150,
+      "default_rate": 0.0815
+    },
+    {
+      "band": "562-570",
+      "n_loans": 6151,
+      "default_rate": 0.0572
+    },
+    {
+      "band": "570-578",
+      "n_loans": 6150,
+      "default_rate": 0.0455
+    },
+    {
+      "band": "578-585",
+      "n_loans": 6150,
+      "default_rate": 0.0361
+    },
+    {
+      "band": "585-594",
+      "n_loans": 6150,
+      "default_rate": 0.026
+    },
+    {
+      "band": "594-605",
+      "n_loans": 6150,
+      "default_rate": 0.0202
+    },
+    {
+      "band": "605-667",
+      "n_loans": 6151,
+      "default_rate": 0.0133
+    }
+  ],
+  "lgbm_top10_gain": [
+    {
+      "feature": "ext_source_mean",
+      "gain": 86431.7
+    },
+    {
+      "feature": "ext_source_3",
+      "gain": 24369.9
+    },
+    {
+      "feature": "ext_source_2",
+      "gain": 18189.6
+    },
+    {
+      "feature": "term_months",
+      "gain": 16995.9
+    },
+    {
+      "feature": "employed_years",
+      "gain": 12243.1
+    },
+    {
+      "feature": "prev_granted_ratio_mean",
+      "gain": 11657.3
+    },
+    {
+      "feature": "credit_to_goods",
+      "gain": 10692.5
+    },
+    {
+      "feature": "ext_source_1",
+      "gain": 9862.1
+    },
+    {
+      "feature": "bureau_debt_to_credit",
+      "gain": 9648.1
+    },
+    {
+      "feature": "age_years",
+      "gain": 8899.1
+    }
+  ],
+  "hyperparameters": {
+    "test_size": 0.2,
+    "calibration_size": 0.2,
+    "seed": 42,
+    "min_information_value": 0.02,
+    "scorecard_base_points": 600.0,
+    "scorecard_base_odds": 50.0,
+    "scorecard_pdo": 20.0,
+    "logistic_c": 0.5,
+    "lgbm_learning_rate": 0.03,
+    "lgbm_num_leaves": 31,
+    "lgbm_max_rounds": 3000,
+    "sicr_relative_multiple": 2.0,
+    "sicr_absolute_floor": 0.05,
+    "dpd_backstop_days": 30,
+    "lgd_unsecured": 0.45,
+    "max_lifetime_years": 10.0,
+    "irb_confidence": 0.999
+  },
+  "figures": [
+    "crdpd_roc_calibration.png",
+    "crdpd_scorecard_bands_iv.png",
+    "crdpd_ifrs9_staging_ecl.png"
+  ]
+}
