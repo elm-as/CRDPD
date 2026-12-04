@@ -35,14 +35,21 @@
 ## Table of Contents
 
 1. [Problem & Validation Protocol](#problem--validation-protocol)
-2. [System Architecture](#system-architecture)
-3. [Variable Dictionary & Hyperparameters](#variable-dictionary--hyperparameters)
-4. [PD Model Validation (61,503 held-out loans)](#pd-model-validation-61503-held-out-loans)
-5. [Scorecard Rank-Ordering](#scorecard-rank-ordering)
-6. [IFRS 9 Staging, ECL & IRB Capital](#ifrs-9-staging-ecl--irb-capital)
-7. [Visual Evidence & Interactive Dashboard](#visual-evidence--interactive-dashboard)
-8. [Quickstart & Reproduction](#quickstart--reproduction)
-9. [Scientific Conclusion](#scientific-conclusion)
+2. [Key Contributions](#key-contributions)
+3. [Tech Stack](#tech-stack)
+4. [System Architecture](#system-architecture)
+5. [Variable Dictionary & Hyperparameters](#variable-dictionary--hyperparameters)
+6. [Mathematical Formulation](#mathematical-formulation)
+7. [PD Model Validation (61,503 held-out loans)](#pd-model-validation-61503-held-out-loans)
+8. [Scorecard Rank-Ordering](#scorecard-rank-ordering)
+9. [IFRS 9 Staging, ECL & IRB Capital](#ifrs-9-staging-ecl--irb-capital)
+10. [Visual Evidence & Interactive Dashboard](#visual-evidence--interactive-dashboard)
+11. [Quickstart & Reproduction](#quickstart--reproduction)
+12. [Project Structure](#project-structure)
+13. [Scientific Conclusion](#scientific-conclusion)
+14. [Roadmap](#roadmap)
+15. [FAQ](#faq)
+16. [Author](#author)
 
 ---
 
@@ -53,6 +60,34 @@ A retail lender needs three numbers per loan: a **score** to decide, a **calibra
 1. **Three-way stratified split**: train `196,806` / isotonic calibration `49,202` / test `61,503`. Home Credit carries no application date, so the split is stratified rather than out-of-time; the calibration slice is never seen by the booster.
 2. **Origination vs reporting-date PD**: the *origination scorecard* uses only the application form and external scores; the *behavioural* models add bureau leverage and delinquency, prior refusals and instalment repayment history. The ratio of the two PDs drives the Significant Increase in Credit Risk (SICR) test.
 3. **Leakage guards**: the `DAYS_EMPLOYED = 365243` pensioner sentinel is mapped to `NaN` with an explicit flag; the staging flags (`is_dpd_backstop`) are never model inputs; WoE bins and Information Values are fitted on training rows only.
+
+---
+
+## Key Contributions
+
+| Component | Implementation | Impact |
+|---|---|---|
+| **Home Credit Loader** | `application_train`, `bureau`, `previous_application`, `installments_payments` from the Kaggle competition | 307,511 real applications with 4 linked tables |
+| **Borrower Risk Features** | Affordability ratios, stability, bureau aggregates, prior refusals, instalment DPD; pensioner sentinel mapped to `NaN` + flag | Origination and behavioural feature sets |
+| **WoE Scorecard** | Quantile bins fitted on training rows, IV filter (0.02), logistic regression (`C = 0.5`), points scaling 600 / 50:1 / PDO 20 | Explainable decision model |
+| **Calibrated Challenger** | LightGBM (`learning_rate = 0.03`, 31 leaves, early stopping on an inner 10% slice) + isotonic calibration on a separate 20% slice | Upper bound on accuracy |
+| **IFRS 9 Staging Engine** | SICR rule (2x and 5%), 30-day backstop, Stage 3 on external 90 DPD, lifetime PD from a flat hazard | Stage shares and ECL |
+| **Basel IRB Capital** | "Other retail" risk-weight formula at 99.9% with 45% LGD | Capital and RWA on performing loans |
+| **Validation Suite** | ROC-AUC, Gini, KS, Brier, ECE, PSI, decile rank-ordering | Model-risk style evidence |
+
+---
+
+## Tech Stack
+
+| Layer | Tools |
+|---|---|
+| **Language & Shell** | Python 3.10+, PowerShell (`run.ps1`) |
+| **Data** | `kaggle` CLI, `pandas`, `numpy` |
+| **Models** | `scikit-learn` (`LogisticRegression`, `IsotonicRegression`), `lightgbm` |
+| **Risk Engine** | `scipy.stats` (Normal CDF / quantile for IRB), NumPy ECL |
+| **Visualization** | `matplotlib` (300 DPI PNG), `plotly` (HTML dashboard) |
+| **Notebook** | `jupyter`, `nbconvert` |
+| **Testing** | `pytest` (11 tests: WoE monotonicity, points scaling, SICR, ECL, IRB, `ELMAS.md` AST audit) |
 
 ---
 
@@ -78,6 +113,26 @@ flowchart LR
     style G fill:#FEE2E2,stroke:#B91C1C,color:#0F172A
 ```
 
+### Scoring & Staging Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Application (origination)
+    participant S as WoE Scorecard (origination)
+    participant B as Bureau + Repayment History
+    participant M as LightGBM + Isotonic
+    participant I as IFRS 9 Engine
+    A->>S: Application + external scores
+    S-->>I: Origination PD
+    A->>M: Same application features
+    B->>M: Bureau leverage, DPD, refusals, instalments
+    M-->>I: Reporting-date PD (calibrated)
+    I->>I: SICR if PD_now >= 2x PD_orig and PD_now >= 5%
+    I->>I: Stage 3 if external DPD > 90, DPD backstop at 30 days
+    I-->>I: 12-month or lifetime ECL, IRB capital
+```
+
 ---
 
 ## Variable Dictionary & Hyperparameters
@@ -99,6 +154,40 @@ flowchart LR
 | `dpd_backstop_days` | `30` | IFRS 9 rebuttable presumption |
 | `lgd_unsecured` | `45%` | Basel F-IRB senior unsecured LGD |
 | `max_lifetime_years` | `10` | Cap on remaining life for lifetime PD |
+
+---
+
+## Mathematical Formulation
+
+### 1. Weight of Evidence and Information Value
+
+For bin $b$ of a characteristic, with $g_b$ goods and $d_b$ defaults out of $G$ and $D$:
+
+$$\text{WoE}_b = \ln\frac{g_b / G}{d_b / D}, \qquad \text{IV} = \sum_b \left(\frac{g_b}{G} - \frac{d_b}{D}\right)\text{WoE}_b$$
+
+### 2. Points Scaling
+
+$$\text{Points} = \text{Offset} + \text{Factor} \cdot \ln(\text{odds}_{\text{good}}), \qquad \text{Factor} = \frac{\text{PDO}}{\ln 2},\quad \text{Offset} = 600 - \text{Factor}\ln 50$$
+
+so 600 points means 50:1 good-to-bad odds, and every 20 points doubles the odds.
+
+### 3. Validation Metrics
+
+$$\text{Gini} = 2\,\text{AUC} - 1, \qquad \text{KS} = \max_s |F_{\text{good}}(s) - F_{\text{bad}}(s)|, \qquad \text{PSI} = \sum_b (a_b - e_b)\ln\frac{a_b}{e_b}$$
+
+### 4. IFRS 9 Staging and ECL
+
+$$\text{SICR} \iff \text{PD}_{\text{now}} \ge 2\,\text{PD}_{\text{orig}} \ \wedge\ \text{PD}_{\text{now}} \ge 5\%$$
+
+$$\text{ECL}_{\text{S1}} = \text{PD}_{12m} \cdot \text{LGD} \cdot \text{EAD}, \qquad \text{ECL}_{\text{S2}} = \left(1 - (1 - \text{PD}_{12m})^{T}\right) \text{LGD} \cdot \text{EAD}, \qquad \text{ECL}_{\text{S3}} = \text{LGD} \cdot \text{EAD}$$
+
+with remaining life $T$ capped at 10 years and LGD = 45%.
+
+### 5. Basel IRB "Other Retail"
+
+$$R = 0.03\,w + 0.16\,(1 - w), \quad w = \frac{1 - e^{-35\,\text{PD}}}{1 - e^{-35}}, \qquad K = \text{LGD}\left[\Phi\left(\frac{\Phi^{-1}(\text{PD}) + \sqrt{R}\,\Phi^{-1}(0.999)}{\sqrt{1 - R}}\right) - \text{PD}\right]$$
+
+and $\text{RWA} = 12.5 \cdot K \cdot \text{EAD}$.
 
 ---
 
@@ -164,10 +253,56 @@ Scorecard points distribution is stable between train and test (**PSI = 0.0002**
 ## Quickstart & Reproduction
 
 ```powershell
+# Install dependencies
+C:\Users\elmas\AppData\Local\Programs\Python\Python310\python.exe -m pip install -r requirements.txt
+
 # Accept the competition rules on kaggle.com first, then:
 kaggle competitions download -c home-credit-default-risk -f application_train.csv   # also bureau, previous_application, installments_payments
 .\run.ps1
 C:\Users\elmas\AppData\Local\Programs\Python\Python310\python.exe -m pytest -v
+```
+
+---
+
+## Project Structure
+
+```text
+CRDPD/
+├── artifacts/
+│   ├── dashboard.html                   # Plotly HTML dashboard
+│   └── results.json                     # Full metrics export
+├── data/
+│   └── raw/                             # Home Credit CSV files (git-ignored)
+├── images/
+│   ├── crdpd_ifrs9_staging_ecl.png
+│   ├── crdpd_roc_calibration.png
+│   └── crdpd_scorecard_bands_iv.png
+├── notebooks/
+│   └── crdpd_pd_scorecard_ifrs9_study.ipynb
+├── src/
+│   ├── core/
+│   │   ├── crdpd_config.py              # Scorecard, SICR, LGD, IRB parameters
+│   │   └── crdpd_contracts.py           # Typed domain contracts
+│   ├── ingestion/
+│   │   └── home_credit_loader.py        # 4-table loader
+│   ├── features/
+│   │   └── borrower_risk_features.py    # Origination + behavioural features
+│   ├── modeling/
+│   │   ├── pd_model_suite.py            # LightGBM + isotonic challenger
+│   │   └── woe_scorecard.py             # WoE bins, IV, logistic, points
+│   ├── evaluation/
+│   │   └── ifrs9_staging_ecl.py         # SICR staging, ECL, IRB capital
+│   └── visualization/
+│       ├── crdpd_plotly_dashboard.py
+│       └── crdpd_static_figures.py
+├── tests/
+│   ├── test_crdpd_scorecard_and_ifrs9.py
+│   └── test_elmas_compliance.py
+├── ELMAS.md                             # ElmasCore development charter
+├── main.py                              # Orchestrator
+├── pytest.ini
+├── requirements.txt
+└── run.ps1                              # One-click runner
 ```
 
 ---
@@ -180,3 +315,41 @@ C:\Users\elmas\AppData\Local\Programs\Python\Python310\python.exe -m pytest -v
 4. **An external 90-DPD flag is a poor impairment trigger.** Loans with >90 days overdue at another lender default only 11.8% of the time on their Home Credit loan, below Stage 2; booking them at PD = 1 over-provisions them about eightfold (45% coverage vs ~5.3% expected loss). Stage 3 should rest on the lender's own delinquency.
 
 Limitations: no application date (stratified rather than out-of-time split), origination PD is a proxy built from application-time data, and LGD / lifetime hazard are regulatory assumptions rather than estimated.
+
+---
+
+## Roadmap
+
+- [x] 4-table Home Credit feature pipeline with leakage guards
+- [x] WoE scorecard with points scaling and IV selection
+- [x] Calibrated LightGBM challenger
+- [x] IFRS 9 staging, lifetime ECL and Basel IRB capital
+- [ ] Monotone-constrained LightGBM to close the explainability gap
+- [ ] Forward-looking macro scenarios in lifetime PD
+- [ ] Own-delinquency based Stage 3 trigger
+- [ ] Reject inference for the declined population
+
+---
+
+## FAQ
+
+**Why keep a scorecard if LightGBM is better?**  
+A scorecard gives every applicant a points breakdown that a credit officer, an auditor or a customer can read. The four Gini points it gives up are the price of that transparency, and this project measures it instead of assuming it.
+
+**Why is the split stratified rather than out-of-time?**  
+Home Credit does not publish application dates. A stratified split is the honest best option; it cannot reveal drift over time, which the PSI check only partly covers.
+
+**Why do Stage 3 loans default less than Stage 2 loans?**  
+Stage 3 is triggered by more than 90 days past due at another lender. That signal is weaker than it looks for the Home Credit loan, which is why the conclusion recommends basing Stage 3 on the lender's own delinquency.
+
+---
+
+## Author
+
+<div align="center">
+
+**ElmasCore** &bull; *From Data to Systems*
+
+[![GitHub](https://img.shields.io/badge/GitHub-elm--as-181717?style=for-the-badge&logo=github)](https://github.com/elm-as)
+
+</div>
